@@ -9,6 +9,7 @@ import java.util.List;
 import org.alliancegenome.api.es.dao.SearchDAO;
 import org.alliancegenome.core.document.ReleaseInfoDocument;
 import org.alliancegenome.core.es.util.IndexName;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
@@ -22,13 +23,18 @@ import jakarta.inject.Inject;
 @ApplicationScoped
 public class ReleaseInfoService {
 
-	@Inject ObjectMapper mapper;
+	@ConfigProperty(name = "NET")
+	String env;
+
+	@Inject
+	ObjectMapper mapper;
+	
 	private static final SearchDAO searchDAO = new SearchDAO();
-	private static ReleaseInfoDocument releaseInfoDocument;
+	private static ReleaseInfoDocument cachedReleaseInfoDocument;
 
 	public ReleaseInfoDocument getReleaseInfo() {
-		if (releaseInfoDocument != null) {
-			return releaseInfoDocument;
+		if (cachedReleaseInfoDocument != null && env.equals("production")) {
+			return cachedReleaseInfoDocument;
 		}
 
 		BoolQueryBuilder bool = boolQuery();
@@ -37,8 +43,8 @@ public class ReleaseInfoService {
 
 		if (resp.getHits().getHits().length > 0) {
 			try {
-				releaseInfoDocument = mapper.readValue(resp.getHits().getHits()[0].getSourceAsString(), ReleaseInfoDocument.class);
-				return releaseInfoDocument;
+				cachedReleaseInfoDocument = mapper.readValue(resp.getHits().getHits()[0].getSourceAsString(), ReleaseInfoDocument.class);
+				return cachedReleaseInfoDocument;
 			} catch (Exception e) {
 				e.printStackTrace();
 			}
