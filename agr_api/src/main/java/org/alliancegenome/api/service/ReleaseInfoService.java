@@ -30,11 +30,11 @@ public class ReleaseInfoService {
 	ObjectMapper mapper;
 	
 	private static final SearchDAO searchDAO = new SearchDAO();
-	private static ReleaseInfoDocument releaseInfoDocument;
+	private static ReleaseInfoDocument cachedReleaseInfoDocument;
 
 	public ReleaseInfoDocument getReleaseInfo() {
-		if (releaseInfoDocument != null && env.equals("production")) {
-			return releaseInfoDocument;
+		if (cachedReleaseInfoDocument != null && env.equals("production")) {
+			return cachedReleaseInfoDocument;
 		}
 
 		BoolQueryBuilder bool = boolQuery();
@@ -43,8 +43,8 @@ public class ReleaseInfoService {
 
 		if (resp.getHits().getHits().length > 0) {
 			try {
-				releaseInfoDocument = mapper.readValue(resp.getHits().getHits()[0].getSourceAsString(), ReleaseInfoDocument.class);
-				return releaseInfoDocument;
+				cachedReleaseInfoDocument = mapper.readValue(resp.getHits().getHits()[0].getSourceAsString(), ReleaseInfoDocument.class);
+				return cachedReleaseInfoDocument;
 			} catch (Exception e) {
 				e.printStackTrace();
 			}
