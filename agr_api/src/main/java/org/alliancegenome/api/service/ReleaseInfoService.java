@@ -9,6 +9,7 @@ import java.util.List;
 import org.alliancegenome.api.es.dao.SearchDAO;
 import org.alliancegenome.core.document.ReleaseInfoDocument;
 import org.alliancegenome.core.es.util.IndexName;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
@@ -22,12 +23,17 @@ import jakarta.inject.Inject;
 @ApplicationScoped
 public class ReleaseInfoService {
 
-	@Inject ObjectMapper mapper;
+	@ConfigProperty(name = "NET")
+	String env;
+
+	@Inject
+	ObjectMapper mapper;
+	
 	private static final SearchDAO searchDAO = new SearchDAO();
 	private static ReleaseInfoDocument releaseInfoDocument;
 
 	public ReleaseInfoDocument getReleaseInfo() {
-		if (releaseInfoDocument != null) {
+		if (releaseInfoDocument != null && env.equals("production")) {
 			return releaseInfoDocument;
 		}
 
