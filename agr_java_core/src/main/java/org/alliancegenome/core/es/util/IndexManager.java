@@ -509,7 +509,11 @@ public class IndexManager {
 		}
 		if (map.size() > 0) {
 			map.remove(map.firstKey()); // Keep the oldest snapshot, as this is presumably what is on production
+		}
+		if (map.size() > 0) {
 			map.remove(map.lastKey()); // Keep the latest snapshot
+		}
+		if (map.size() > 0) { // If there are still snapshots left remove them as the first and last have been taken out of the map
 			for (Date key : map.keySet()) {
 				deleteSnapShot(repo, map.get(key).snapshotId().getName());
 			}
