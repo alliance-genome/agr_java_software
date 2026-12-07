@@ -10,3 +10,8 @@ quarkus.swagger-ui.doc-expansion=none
 mp.openapi.scan.disable=false
 mp.openapi.scan.packages=org.alliancegenome
 mp.openapi.filter=
+
+# SCRUM-6427: releaseInfo only changes once per release, so let CloudFront and browsers cache it
+quarkus.http.filter.releaseinfo.matches=/api/releaseInfo
+quarkus.http.filter.releaseinfo.methods=GET,HEAD
+quarkus.http.filter.releaseinfo.header."Cache-Control"=public, max-age=300
