@@ -1,7 +1,7 @@
 package org.alliancegenome.agr_elasticsearch_util.commands.index;
 
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Date;
 import java.util.TreeMap;
 
 import org.alliancegenome.agr_elasticsearch_util.commands.Command;
@@ -94,12 +94,9 @@ public class SnapShotCommand extends Command implements CommandInterface {
 				if (args.size() == 2) {
 					String repo = args.remove(0);
 					String snapshotType = args.remove(0);
-					List<String> indexes = im.getIndexList();
-					for (String index : indexes) {
-						if (index.startsWith(snapshotType)) {
-							im.createSnapShot(repo, index, index);
-						}
-					}
+					im.setBasePath(snapshotType);
+					String snapShotName = snapshotType + "_snapshot_" + (new Date()).getTime() + "";
+					im.createSnapShot(repo, snapShotName, snapshotType + "_snapshot");
 				} else {
 					printHelp();
 				}
