@@ -29,6 +29,7 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+          cache: 'maven'
       - name: Report runtime details
         run: |
           echo "Github runner OS: ${{ runner.os }}"
@@ -40,7 +41,7 @@ jobs:
           mvn -T 8 clean package -ntp -DskipTests=true
 
   test-build-docker-image:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     steps:
       - name: Check out repository code
         uses: actions/checkout@v3
