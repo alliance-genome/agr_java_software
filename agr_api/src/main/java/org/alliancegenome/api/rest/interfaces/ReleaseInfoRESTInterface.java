@@ -1,6 +1,5 @@
 package org.alliancegenome.api.rest.interfaces;
 
-import org.alliancegenome.core.document.ReleaseInfoDocument;
 import org.alliancegenome.core.view.PublicView;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
@@ -12,6 +11,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 
 @Path("/releaseInfo")
 @Tag(name = "Release Info")
@@ -23,7 +23,7 @@ public interface ReleaseInfoRESTInterface {
 	@Path("/")
 	@Operation(summary = "Retrieve release information")
 	@JsonView({PublicView.ReleaseInfo.class})
-	ReleaseInfoDocument getReleaseInfo();
+	Response getReleaseInfo();
 
 }
 

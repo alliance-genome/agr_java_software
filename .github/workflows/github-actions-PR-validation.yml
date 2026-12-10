@@ -29,6 +29,7 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+          cache: 'maven'
       - name: Report runtime details
         run: |
           echo "Github runner OS: ${{ runner.os }}"
