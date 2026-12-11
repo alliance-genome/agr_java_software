@@ -57,11 +57,11 @@ public class AlleleVariantIndexService {
 			SearchRequest searchRequest = new SearchRequest(IndexName.SEQUENCE_SUMMARY.getIndexName());
 
 			searchRequest.source(srb);
-			Log.info("Search Request: " + searchRequest);
+			Log.debug("Search Request: " + searchRequest);
 			searchResponse = EsClientFactory.getDefaultEsClient().search(searchRequest, EsClientFactory.LARGE_RESPONSE_REQUEST_OPTIONS);
 
-			Log.info("Len: " + searchResponse.getHits().getHits().length);
-			Log.info("AFTER QUERY:" + new Date() + "\tTOOK:" + searchResponse.getTook());
+			Log.debug("Len: " + searchResponse.getHits().getHits().length);
+			Log.debug("AFTER QUERY:" + new Date() + "\tTOOK:" + searchResponse.getTook());
 
 		} catch (IOException e) {
 			e.printStackTrace();
@@ -77,8 +77,8 @@ public class AlleleVariantIndexService {
 				}
 			}
 		}
-		Log.info("TOTAL HITS:" + searchResponse.getHits().getTotalHits().value);
-		Log.info("Sequence Summary Documents:" + docList.size());
+		Log.debug("TOTAL HITS:" + searchResponse.getHits().getTotalHits().value);
+		Log.debug("Sequence Summary Documents:" + docList.size());
 
 		JsonResultResponse<SequenceSummaryDocument> response = new JsonResultResponse<>();
 		response.setResults(docList);

@@ -1,6 +1,7 @@
 quarkus.http.host=0.0.0.0
 quarkus.http.cors.enabled=true
 quarkus.http.cors.origins=/.*/
+quarkus.http.enable-compression=true
 quarkus.http.root-path=/
 quarkus.http.non-application-root-path=/
 quarkus.swagger-ui.always-include=true
