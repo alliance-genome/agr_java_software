@@ -55,11 +55,19 @@ public class SearchService {
 	// keyword fields (e.g. RGD genes whose primary curie sits only on `curie`).
 	private static final Pattern CURIE_TOKEN_PATTERN = Pattern.compile("^[A-Za-z]+:[A-Za-z0-9_.\\-]+$");
 
-	private static SearchDAO searchDAO = new SearchDAO();
+	private final SearchDAO searchDAO;
 
 	private SearchHelper searchHelper = new SearchHelper();
 
 	private static QueryManipulationService queryManipulationService = new QueryManipulationService();
+
+	public SearchService() {
+		this(new SearchDAO());
+	}
+
+	SearchService(SearchDAO searchDAO) {
+		this.searchDAO = searchDAO;
+	}
 
 	public SearchApiResponse query(IndexName indexName, String q, String category, int limit, int offset, String sortBy, Boolean debug, UriInfo uriInfo) {
 
@@ -399,7 +407,7 @@ public class SearchService {
 
 		filters.add(targetField, sourceName);
 
-		Long count = searchDAO.performCountQuery(IndexName.SITE_INDEX, buildQuery(null, targetCategory, filters));
+		Long count = searchDAO.performCountQuery(IndexName.SEARCH_RESULT, buildQuery(null, targetCategory, filters));
 
 		RelatedDataLink relatedDataLink = new RelatedDataLink();
 		relatedDataLink.setCategory(targetCategory);
