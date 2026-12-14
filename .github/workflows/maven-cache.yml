@@ -4,6 +4,8 @@ on:
     branches:
       - stage
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   save-maven-cache:
     if: github.ref == 'refs/heads/stage'
