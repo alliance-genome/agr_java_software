@@ -9,4 +9,6 @@ ADD . .
 
 RUN cp /workdir/agr_java_software/agr_api/src/main/resources/application.properties.defaults /workdir/agr_java_software/agr_api/src/main/resources/application.properties
 
+# PR builds can point Maven at the cached repository included in the build context.
+ARG MAVEN_OPTS
 RUN mvn -ntp -T 4 -B clean package

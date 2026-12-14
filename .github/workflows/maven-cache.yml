@@ -1,0 +1,62 @@
+name: Maven dependency cache
+on:
+  push:
+    branches:
+      - stage
+  workflow_dispatch:
+jobs:
+  save-maven-cache:
+    if: github.ref == 'refs/heads/stage'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cp agr_api/src/main/resources/application.properties.defaults agr_api/src/main/resources/application.properties
+      - name: Restore Maven repository cache
+        id: maven-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-repo-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.github/workflows/maven-cache.yml') }}
+          restore-keys: maven-repo-${{ runner.arch }}-
+      # The runner and the ARM base image use different Maven plugin versions.
+      - name: Set up JDK 21
+        if: runner.arch == 'X64' && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Warm the compile cache
+        if: runner.arch == 'X64' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: mvn -B -ntp clean package -DskipTests=true
+      - name: Configure AWS credentials
+        if: runner.arch == 'ARM64' && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+      - name: Amazon ECR login
+        if: runner.arch == 'ARM64' && steps.maven-cache.outputs.cache-hit != 'true'
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Warm the Docker cache in the build image
+        if: runner.arch == 'ARM64' && steps.maven-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.m2/repository
+          docker run --rm --entrypoint mvn \
+            -v "$PWD:/workdir/agr_java_software" -w /workdir/agr_java_software \
+            -v "$HOME/.m2/repository:/root/.m2/repository" \
+            100225593120.dkr.ecr.us-east-1.amazonaws.com/agr_base_linux_env:stage \
+            -ntp -T 4 -B clean package
+      - name: Save Maven repository cache
+        if: steps.maven-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.maven-cache.outputs.cache-primary-key }}

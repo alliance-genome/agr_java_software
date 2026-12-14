@@ -9,6 +9,12 @@ on:
       - main
       - production
 
+# Keep edited events for base-branch changes. An immediate Jira edit should
+# replace the opening run, without skipping any required checks.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   test-compile:
     runs-on: ubuntu-24.04
@@ -29,7 +35,12 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: 'maven'
+      - name: Restore Maven repository cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-repo-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.github/workflows/maven-cache.yml') }}
+          restore-keys: maven-repo-${{ runner.arch }}-
       - name: Report runtime details
         run: |
           echo "Github runner OS: ${{ runner.os }}"
@@ -54,5 +65,14 @@ jobs:
       - name: Amazon ECR login
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v1
+      - name: Restore Maven repository cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-repo-${{ runner.arch }}-${{ hashFiles('**/pom.xml', '.github/workflows/maven-cache.yml') }}
+          restore-keys: maven-repo-${{ runner.arch }}-
       - name: Build docker image
-        run: docker build -t agr_java_software:latest .
+        run: |
+          mkdir -p ~/.m2/repository
+          mv "$HOME/.m2/repository" .maven-repository
+          docker build --build-arg MAVEN_OPTS=-Dmaven.repo.local=/workdir/agr_java_software/.maven-repository -t agr_java_software:latest .
