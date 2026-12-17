@@ -83,16 +83,6 @@
 				<version>7.17.28</version>
 			</dependency>
 			<dependency>
-				<groupId>org.neo4j</groupId>
-				<artifactId>neo4j-ogm-bolt-driver</artifactId>
-				<version>4.0.8</version>
-			</dependency>
-			<dependency>
-				<groupId>org.neo4j</groupId>
-				<artifactId>neo4j-ogm-core</artifactId>
-				<version>4.0.8</version>
-			</dependency>
-			<dependency>
 				<groupId>com.github.mmazi</groupId>
 				<artifactId>rescu</artifactId>
 				<version>3.0</version>

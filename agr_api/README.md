@@ -1,77 +1,42 @@
-# AGR API Documentation
+# AGR API
 
-This repo is used to provide a public interface. The main thing that it provides is access to internal resources. The main resources are the search index and graph database.
+The REST API behind the public website of the Alliance of Genome Resources. It is a Quarkus application that only reads from Elasticsearch. The indexes are built by `agr_indexer` and `agr_variant_indexer`.
 
+Setup and building are described in the [main README](../README.md). Run the commands below from the top level of the repository.
 
-## Getting Started
+## Running the API
 
-This repo will get a running API the project, using JBoss Swarm. 
+In dev mode, which reloads when the code changes:
 
+```
+NET=stage make apirun
+```
 
-## Contents
+Or from the built jar:
 
-- [Configuring](#configuring)
-  * [Parameters](#parameters)
-- [Running API](#running-api)
-- [Docker](#docker)
-- [Endpoints](#endpoints)
-- [Maintainers](#maintainers)
+```
+make api
+NET=stage java -jar agr_api/target/agr_api.jar
+```
 
-## Configuring
+The API runs on port 8080. It starts without Elasticsearch, but requests for data fail until it can reach one.
 
-### Parameters
-#### API\_ACCESS_TOKEN
-This is a token that all API requests must use as a auth header, if set then its required otherwise the API will not require the token.
-#### DEBUG
-Send extra debugging information into the logs.
-#### ES_INDEX
-This is the name of the index used by the API to get all its information.
-#### ES_HOST
-This is the host that the API will attempt to connect to, for getting its data.
-#### ES_PORT
-This is the port number on ES_HOST that will be used for the Elastic Search connection
-#### swarm.logging
-This is the default log level for the output of log4j in the log files
+## Configuration
 
-An example of setting these params:
+| Setting | Default | Purpose |
+|---|---|---|
+| `NET` | none, required | Name of the environment. With `production`, release information is cached until a restart |
+| `ES_HOST` | `localhost` | Elasticsearch server |
+| `ES_PORT` | `9200` | Elasticsearch port |
 
-	#> export ES_HOST=http://www.example.com
-	#> export ES_PORT=9300
-	#> export DEUBG=true
-	
-Also these paramaters can be put in a file called app.properties
-
-## Running API
-
-The following commands should build and run the API:
-
-	#> mvn clean package
-	#> java -jar target/agr_api-swarm.jar -Papp.properties
-	
-### API Documentation
-
-After the API is up and running, API documentation can be found through swagger via the following url assuming the API is running on localhost. [http://localhost:8080/api](http://localhost:8080/api)
-
-## Docker
-
-### Creating a docker container
-
-	#> docker build -t <container-name> .
-	
-### Runing the docker container
-
-	#> docker run -p 8080:8080 -t -i <container-name>
+Set them as environment variables or in `agr_api/src/main/resources/application.properties`. Settings for Quarkus itself go in that file too. It isn't committed, so add new defaults to `application.properties.defaults`.
 
 ## Endpoints
-| URL | description |
-| --- | ----------- |
-| /api/disease/\<disease term ID\> | retrieve disease info for a given term ID (JSON) |
-| /api/gene/\<gene ID\> | retrieve gene info for a given gene ID (JSON) |
-| /api/disease/\<disease term ID\>/associations | get all disease annotations for a given disease term ID (JSON) |
-| /api/disease/\<disease term ID\>/associations/download | retrieve all disease annotations for a given disease term ID in tab delimited format |
 
-## Maintainers
+With the API running, all endpoints are listed at http://localhost:8080/swagger-ui/, and the OpenAPI definition is at http://localhost:8080/openapi.
 
-Current maintainers:
+## Tests
 
- * [AGR Software Team](https://github.com/orgs/alliance-genome/teams/software)
+```
+mvn test -pl agr_api -am
+```

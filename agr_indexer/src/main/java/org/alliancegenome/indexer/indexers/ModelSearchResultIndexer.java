@@ -26,10 +26,6 @@ import si.mazi.rescu.RestProxyFactory;
  * Mirrors {@link GOSearchResultIndexer}: first fetches the full ID set via
  * {@link ModelDocumentInterface#getAllIds}, partitions it into batches of bufferSize, and hydrates
  * each batch via {@link ModelDocumentInterface#findSummaryByIds}.
- *
- * Replaces the legacy Neo4j-fed path implemented by
- * {@link org.alliancegenome.indexer.indexers.ModelIndexer}; both can run in parallel during the
- * cut-over until the legacy is retired.
  */
 @Slf4j
 public class ModelSearchResultIndexer extends Indexer {

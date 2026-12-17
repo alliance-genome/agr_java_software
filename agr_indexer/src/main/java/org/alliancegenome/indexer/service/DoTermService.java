@@ -58,8 +58,10 @@ public class DoTermService {
 			}
 			display.finishProcess();
 
-			// Neo4j IS_A_PART_OF_CLOSURE included a self-edge for every term; ontologytermclosure does not.
-			// Add self so disease annotations on a term match searches against parentSlimIDs that include the focus term.
+			/*
+			 * ontologytermclosure does not include a self-edge for each term. Add self so disease annotations on a term
+			 * match searches against parentSlimIDs that include the focus term.
+			 */
 			closureMap.forEach((curie, ancestors) -> ancestors.add(curie));
 
 			return closureMap;
