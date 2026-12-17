@@ -14,10 +14,14 @@ target/
 # vscode
 .vscode/
 .factorypath
-.claude
 
 # macOS
 .DS_Store
 
 # Local indexer dumps (curation API responses cached during development)
 *.json.gz
+
+# Claude Code personal files
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/agent-memory/

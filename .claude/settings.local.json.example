@@ -1,0 +1,7 @@
+{
+	"env": {
+		"ES_LOCAL_URL": "http://localhost:9200",
+		"ES_STAGE_URL": "http://<stage-elasticsearch-host>:9200",
+		"ES_PRODUCTION_URL": "http://<production-elasticsearch-host>:9200"
+	}
+}
