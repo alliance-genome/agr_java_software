@@ -22,6 +22,3 @@ apidebug:
 
 checkstyle:
 	mvn checkstyle:check
-
-searchtest:
-	mvn -T 4 -Dit.test="AutocompteIntegrationSpec,QueryMatchIntegrationSpec,QueryRankIntegrationSpec,QueryTokenizationIntegrationSpec,RelatedDataServiceIntegrationSpec" -DfailIfNoTests=false verify

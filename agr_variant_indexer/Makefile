@@ -24,10 +24,3 @@ pull: registry-docker-login
 
 removees:
 	docker-compose down -v
-
-docker-pull-neo: registry-docker-login
-	docker pull ${REG}/agr_neo4j_data_image:build
-
-docker-run-neo:
-	docker run -p 127.0.0.1:7474:7474 -p 127.0.0.1:7687:7687 --env NEO4J_dbms_memory_heap_maxSize=8g ${REG}/agr_neo4j_data_image:build
-

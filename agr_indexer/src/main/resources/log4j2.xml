@@ -5,7 +5,6 @@
 		<Property name="DEFAULT_LOG_LEVEL">INFO</Property>
 		<Property name="ES_LOG_LEVEL">WARN</Property>
 		<Property name="NETTY_LOG_LEVEL">WARN</Property>
-		<Property name="BOLT_LOG_LEVEL">WARN</Property>
 		<Property name="RESCU_LOG_LEVEL">WARN</Property>
 	</Properties>
 	<Appenders>
