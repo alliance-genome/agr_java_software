@@ -100,6 +100,7 @@ Settings shared by all modules, such as `ES_HOST` and `CURATION_API_URL`, are de
 - Keep each change to what the ticket asks for. Don't mix in unrelated fixes, refactoring or dependency upgrades. Raising `curation.version` is fine when the change needs it.
 - Never commit passwords, tokens, personal email addresses, build output, IDE files or other generated files. This repository is public.
 - Don't leave debug or temporary changes behind, such as a disabled indexer, an indexer limited to one gene, a lower memory setting or a SNAPSHOT version.
+- **Before creating a pull request on GitHub, check the whole change against these rules with the `agr-code-review` skill.** Do it every time, even if the rules were already loaded while writing the code. Fix what it finds, and ask the user about anything you would leave as it is, before opening the pull request.
 - In the pull request description, link the ticket, say what changed, and give a test plan that was actually run.
 - Before calling work finished, run the tests and style checks for the code you changed, and report anything that failed or wasn't run.
 - Merging into `stage` deploys the API and starts both indexers, whatever the change was.
