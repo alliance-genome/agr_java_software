@@ -129,13 +129,11 @@ public abstract class Settings extends Builder {
 
 	public String[] getSpeciesSynonyms(Boolean skipSynonymFetching) {
 
-		// Variant Indexer prototype doesn't initially have access to neo4j,
-		// this code will go away when it has access and we'll get synonyms
 		if (skipSynonymFetching) {
 			return new String[0];
 		}
 		
-		// TODO remove this hardcoding due to getting rid of NEO
+		// TODO remove this hardcoding
 		Map<String, Set<String>> synonymMap = Map.of(
 			"Caenorhabditis elegans", Set.of("worm", "cel"),
 			"Mus musculus", Set.of("mouse", "mmu"),

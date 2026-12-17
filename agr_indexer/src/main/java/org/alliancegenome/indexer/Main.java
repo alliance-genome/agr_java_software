@@ -73,7 +73,7 @@ public class Main {
 		
 		for (String type : sequentialMap.keySet()) {
 			if (argumentSet.size() == 0 || argumentSet.contains(type)) {
-				log.info("Running Sequential for Neo4j: " + type);
+				log.info("Running Sequential for: " + type);
 				sequentialExecutor.execute(indexers.get(type));
 				//indexers.get(type).start();
 			} else {

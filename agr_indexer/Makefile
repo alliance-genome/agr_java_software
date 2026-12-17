@@ -54,9 +54,3 @@ docker-pull-es: registry-docker-login
 
 docker-run-es: docker-pull-es
 	docker run -p 9200:9200 -p 9300:9300 -e http.host=0.0.0.0 -e transport.host=0.0.0.0 -e discovery.type=single-node -e xpack.security.enabled=false -e JAVA_OPTS="-Djava.net.preferIPv4Stack=true" ${REG}/agr_elasticsearch_env:${DOCKER_PULL_TAG}
-
-docker-pull-neo: registry-docker-login
-	docker pull ${REG}/agr_neo4j_data_image:${DOCKER_PULL_TAG}
-
-docker-run-neo:
-	docker run -p 127.0.0.1:7474:7474 -p 127.0.0.1:7687:7687 -e NEO4J_dbms_memory_heap_max_size=12g -e NEO4J_dbms_memory_pagecache_size=12g ${REG}/agr_neo4j_data_image:${DOCKER_PULL_TAG}
