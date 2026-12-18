@@ -8,6 +8,7 @@ import static org.elasticsearch.index.query.QueryBuilders.multiMatchQuery;
 import static org.elasticsearch.index.query.QueryBuilders.queryStringQuery;
 import static org.elasticsearch.index.query.QueryBuilders.termQuery;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -15,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.alliancegenome.api.es.dao.SearchDAO;
 import org.alliancegenome.api.es.search.Category;
@@ -24,6 +24,7 @@ import org.alliancegenome.api.es.search.SearchApiResponse;
 import org.alliancegenome.api.service.helper.SearchHelper;
 import org.alliancegenome.core.es.util.IndexName;
 import org.apache.commons.lang3.StringUtils;
+import org.elasticsearch.ElasticsearchException;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.common.lucene.search.function.FieldValueFactorFunction;
 import org.elasticsearch.index.query.BoolQueryBuilder;
@@ -40,12 +41,13 @@ import org.elasticsearch.search.fetch.subphase.highlight.HighlightBuilder;
 import org.elasticsearch.search.rescore.QueryRescorerBuilder;
 import org.elasticsearch.search.sort.SortOrder;
 
-import io.quarkus.logging.Log;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.UriInfo;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @RequestScoped
 public class SearchService {
 
@@ -55,11 +57,19 @@ public class SearchService {
 	// keyword fields (e.g. RGD genes whose primary curie sits only on `curie`).
 	private static final Pattern CURIE_TOKEN_PATTERN = Pattern.compile("^[A-Za-z]+:[A-Za-z0-9_.\\-]+$");
 
-	private static SearchDAO searchDAO = new SearchDAO();
+	private final SearchDAO searchDAO;
 
 	private SearchHelper searchHelper = new SearchHelper();
 
 	private static QueryManipulationService queryManipulationService = new QueryManipulationService();
+
+	public SearchService() {
+		this(new SearchDAO());
+	}
+
+	SearchService(SearchDAO searchDAO) {
+		this.searchDAO = searchDAO;
+	}
 
 	public SearchApiResponse query(IndexName indexName, String q, String category, int limit, int offset, String sortBy, Boolean debug, UriInfo uriInfo) {
 
@@ -88,14 +98,13 @@ public class SearchService {
 		SearchResponse searchResponse = searchDAO.performQuery(indexName, query, aggBuilders, rescorerBuilder, searchHelper.getResponseFields(), limit, offset, hlb, sorts, debug);
 
 		if (debug != null && debug) {
-			Log.info("Search Query: " + q);
+			log.info("Search Query: " + q);
 		} else {
-			Log.debug("Search Query: " + q);
+			log.debug("Search Query: " + q);
 		}
 
 		result.setTotal(searchResponse.getHits().getTotalHits().value);
 		result.setResults(searchHelper.formatResults(searchResponse, tokenizeQuery(q)));
-		// still too slow to leave on
 		addRelatedDataLinks(result.getResults());
 		result.setAggregations(searchHelper.formatAggResults(category, searchResponse));
 
@@ -341,52 +350,82 @@ public class SearchService {
 	}
 
 	public void addRelatedDataLinks(List<Map<String, Object>> results) {
-		results.stream().forEach(x -> addRelatedDataLinks(x));
+		List<List<RelatedDataLink>> pending = new ArrayList<>();
+		Map<QueryBuilder, List<RelatedDataLink>> linksByQuery = new LinkedHashMap<>();
+		for (Map<String, Object> result : results) {
+			// Stored links, including empty lists, need no live counts.
+			if (result.containsKey("relatedData")) {
+				continue;
+			}
+			List<RelatedDataLink> links = buildRelatedDataLinks(result);
+			result.put("relatedData", links);
+			pending.add(links);
+			for (RelatedDataLink link : links) {
+				QueryBuilder query = buildRelatedDataQuery(link.getCategory(), link.getTargetField(), link.getSourceName());
+				linksByQuery.computeIfAbsent(query, ignored -> new ArrayList<>()).add(link);
+			}
+		}
+		if (linksByQuery.isEmpty()) {
+			return;
+		}
+
+		// Count each distinct predicate once, keeping the original link order on every hit.
+		try {
+			List<Long> counts = searchDAO.performCountQueries(new ArrayList<>(linksByQuery.keySet()));
+			int index = 0;
+			for (List<RelatedDataLink> links : linksByQuery.values()) {
+				long count = counts.get(index++);
+				links.forEach(link -> link.setCount(count));
+			}
+			pending.forEach(links -> links.removeIf(link -> link.getCount() == 0));
+		} catch (IOException | ElasticsearchException e) {
+			// Keep the main search and stored links, but never display partial counts.
+			log.warn("Could not calculate related-data counts", e);
+			pending.forEach(List::clear);
+		}
 	}
 
 	public void addRelatedDataLinks(Map<String, Object> result) {
-		// Skip if relatedData was already set at index time
-		if (result.containsKey("relatedData")) {
-			return;
-		}
+		addRelatedDataLinks(List.of(result));
+	}
+
+	private List<RelatedDataLink> buildRelatedDataLinks(Map<String, Object> result) {
 		String nameKey = (String) result.get("nameKey");
-		// String name = (String) result.get("name");
 		String category = (String) result.get("category");
 
 		List<RelatedDataLink> links = new ArrayList<>();
 
 		if (StringUtils.equals(category, Category.GENE.getName())) {
-			links.add(getRelatedDataLink(Category.DISEASE.getName(), "genes", nameKey));
-			links.add(getRelatedDataLink(Category.ALLELE.getName(), "genes", nameKey));
-			links.add(getRelatedDataLink(Category.VARIANT.getName(), "genes", nameKey));
-			links.add(getRelatedDataLink(Category.GO.getName(), "genes", nameKey));
-			links.add(getRelatedDataLink(Category.MODEL.getName(), "genes", nameKey));
+			links.add(createRelatedDataLink(Category.DISEASE.getName(), "genes", nameKey));
+			links.add(createRelatedDataLink(Category.ALLELE.getName(), "genes", nameKey));
+			links.add(createRelatedDataLink(Category.VARIANT.getName(), "genes", nameKey));
+			links.add(createRelatedDataLink(Category.GO.getName(), "genes", nameKey));
+			links.add(createRelatedDataLink(Category.MODEL.getName(), "genes", nameKey));
 		} else if (StringUtils.equals(category, Category.DISEASE.getName())) {
-			links.add(getRelatedDataLink(Category.GENE.getName(), "diseasesWithParents", nameKey));
-			links.add(getRelatedDataLink(Category.ALLELE.getName(), "diseasesWithParents", nameKey));
-			links.add(getRelatedDataLink(Category.MODEL.getName(), "diseasesWithParents", nameKey));
+			links.add(createRelatedDataLink(Category.GENE.getName(), "diseasesWithParents", nameKey));
+			links.add(createRelatedDataLink(Category.ALLELE.getName(), "diseasesWithParents", nameKey));
+			links.add(createRelatedDataLink(Category.MODEL.getName(), "diseasesWithParents", nameKey));
 		} else if (StringUtils.equals(category, Category.ALLELE.getName())) {
-			links.add(getRelatedDataLink(Category.DISEASE.getName(), "alleles", nameKey));
-			links.add(getRelatedDataLink(Category.GENE.getName(), "alleles", nameKey));
-			links.add(getRelatedDataLink(Category.MODEL.getName(), "alleles", nameKey));
+			links.add(createRelatedDataLink(Category.DISEASE.getName(), "alleles", nameKey));
+			links.add(createRelatedDataLink(Category.GENE.getName(), "alleles", nameKey));
+			links.add(createRelatedDataLink(Category.MODEL.getName(), "alleles", nameKey));
 		} else if (StringUtils.equals(category, Category.MODEL.getName())) {
-			links.add(getRelatedDataLink(Category.GENE.getName(), "models", nameKey));
-			links.add(getRelatedDataLink(Category.ALLELE.getName(), "models", nameKey));
-			links.add(getRelatedDataLink(Category.DISEASE.getName(), "models", nameKey));
+			links.add(createRelatedDataLink(Category.GENE.getName(), "models", nameKey));
+			links.add(createRelatedDataLink(Category.ALLELE.getName(), "models", nameKey));
+			links.add(createRelatedDataLink(Category.DISEASE.getName(), "models", nameKey));
 		} else if (StringUtils.equals(category, Category.GO.getName())) {
 			String goType = (String) result.get("branch");
 			if (StringUtils.equals(goType, "biological_process")) {
-				links.add(getRelatedDataLink(Category.GENE.getName(), "biologicalProcessWithParents", nameKey, "Genes Annotated with this GO Term"));
+				links.add(createRelatedDataLink(Category.GENE.getName(), "biologicalProcessWithParents", nameKey, "Genes Annotated with this GO Term"));
 			} else if (StringUtils.equals(goType, "molecular_function")) {
-				links.add(getRelatedDataLink(Category.GENE.getName(), "molecularFunctionWithParents", nameKey, "Genes Annotated with this GO Term"));
+				links.add(createRelatedDataLink(Category.GENE.getName(), "molecularFunctionWithParents", nameKey, "Genes Annotated with this GO Term"));
 			} else if (StringUtils.equals(goType, "cellular_component")) {
-				links.add(getRelatedDataLink(Category.GENE.getName(), "cellularComponentWithParents", nameKey, "Genes Annotated with this GO Term"));
-				links.add(getRelatedDataLink(Category.GENE.getName(), "cellularComponentExpressionWithParents", nameKey, "Genes Expressed in this Structure"));
+				links.add(createRelatedDataLink(Category.GENE.getName(), "cellularComponentWithParents", nameKey, "Genes Annotated with this GO Term"));
+				links.add(createRelatedDataLink(Category.GENE.getName(), "cellularComponentExpressionWithParents", nameKey, "Genes Expressed in this Structure"));
 			}
 		}
 
-		// only keep the non-zero links
-		result.put("relatedData", links.stream().filter(r -> r.getCount() > 0).collect(Collectors.toList()));
+		return links;
 	}
 
 	public RelatedDataLink getRelatedDataLink(String targetCategory, String targetField, String sourceName) {
@@ -394,21 +433,27 @@ public class SearchService {
 	}
 
 	public RelatedDataLink getRelatedDataLink(String targetCategory, String targetField, String sourceName, String label) {
+		RelatedDataLink link = createRelatedDataLink(targetCategory, targetField, sourceName, label);
+		link.setCount(searchDAO.performCountQuery(IndexName.SEARCH_RESULT, buildRelatedDataQuery(targetCategory, targetField, sourceName)));
+		return link;
+	}
 
+	private QueryBuilder buildRelatedDataQuery(String targetCategory, String targetField, String sourceName) {
 		MultivaluedMap<String, String> filters = new MultivaluedHashMap<>();
-
 		filters.add(targetField, sourceName);
+		return buildQuery(null, targetCategory, filters);
+	}
 
-		Long count = searchDAO.performCountQuery(IndexName.SITE_INDEX, buildQuery(null, targetCategory, filters));
+	private RelatedDataLink createRelatedDataLink(String targetCategory, String targetField, String sourceName) {
+		return createRelatedDataLink(targetCategory, targetField, sourceName, null);
+	}
 
+	private RelatedDataLink createRelatedDataLink(String targetCategory, String targetField, String sourceName, String label) {
 		RelatedDataLink relatedDataLink = new RelatedDataLink();
 		relatedDataLink.setCategory(targetCategory);
 		relatedDataLink.setTargetField(targetField);
 		relatedDataLink.setSourceName(sourceName);
-		relatedDataLink.setCount(count);
-
 		relatedDataLink.setLabel(label);
-
 		return relatedDataLink;
 	}
 
