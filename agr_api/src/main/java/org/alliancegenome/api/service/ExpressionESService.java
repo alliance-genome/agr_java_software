@@ -29,8 +29,14 @@ import jakarta.enterprise.context.RequestScoped;
 public class ExpressionESService extends ESService {
 
 	public JsonResultResponse<GeneExpressionDocument> getExpressionAnnotations(List<String> geneIDs, String termID, String focusTaxonId, Pagination pagination) {
+		return getExpressionAnnotations(geneIDs, termID, focusTaxonId, pagination, true);
+	}
 
+	JsonResultResponse<GeneExpressionDocument> getRibbonAnnotations(String geneID, Pagination pagination) {
+		return getExpressionAnnotations(List.of(geneID), null, null, pagination, false);
+	}
 
+	private JsonResultResponse<GeneExpressionDocument> getExpressionAnnotations(List<String> geneIDs, String termID, String focusTaxonId, Pagination pagination, boolean includeFilterOptions) {
 		BoolQueryBuilder boolQuery = boolQuery();
 		boolQuery.filter(new TermQueryBuilder("category", "gene_expression_annotation"));
 
@@ -45,7 +51,9 @@ public class ExpressionESService extends ESService {
 		}
 
 		JsonResultResponse<GeneExpressionDocument> result = new JsonResultResponse<>();
-		result.setSupplementalData(getSupplementalData(boolQuery));
+		if (includeFilterOptions) {
+			result.setSupplementalData(getSupplementalData(boolQuery));
+		}
 
 		addTableFilter(pagination, boolQuery);
 		
