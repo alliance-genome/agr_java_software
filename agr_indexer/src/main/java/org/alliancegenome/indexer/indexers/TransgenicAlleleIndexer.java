@@ -13,17 +13,26 @@ import java.util.concurrent.LinkedBlockingDeque;
 import org.alliancegenome.core.config.ConfigHelper;
 import org.alliancegenome.core.config.RestConfig;
 import org.alliancegenome.core.document.GeneTransgenicAlleleSummaryDocument;
+import org.alliancegenome.core.document.TransgenicAlleleConstruct;
 import org.alliancegenome.core.document.TransgenicAlleleSummaryDocument;
 import org.alliancegenome.core.es.util.ProcessDisplayHelper;
 import org.alliancegenome.curation_api.interfaces.document.AlleleDocumentInterface;
 import org.alliancegenome.curation_api.model.document.es.TransgenicAlleleDocument;
 import org.alliancegenome.curation_api.model.entities.Allele;
+import org.alliancegenome.curation_api.model.entities.Cassette;
 import org.alliancegenome.curation_api.model.entities.Construct;
 import org.alliancegenome.curation_api.model.entities.Gene;
+import org.alliancegenome.curation_api.model.entities.SequenceTargetingReagent;
 import org.alliancegenome.curation_api.model.entities.Species;
-import org.alliancegenome.curation_api.model.entities.TransgenicAlleleConstruct;
-import org.alliancegenome.curation_api.model.entities.slotAnnotations.ConstructComponentSlotAnnotation;
+import org.alliancegenome.curation_api.model.entities.TransgenicTool;
+import org.alliancegenome.curation_api.model.entities.VocabularyTerm;
+import org.alliancegenome.curation_api.model.entities.associations.CassetteGenomicEntityAssociation;
+import org.alliancegenome.curation_api.model.entities.associations.CassetteStrAssociation;
+import org.alliancegenome.curation_api.model.entities.associations.CassetteTransgenicToolAssociation;
+import org.alliancegenome.curation_api.model.entities.associations.ConstructCassetteAssociation;
+import org.alliancegenome.curation_api.model.entities.slotAnnotations.CassetteComponentSlotAnnotation;
 import org.alliancegenome.curation_api.model.entities.slotAnnotations.GeneSymbolSlotAnnotation;
+import org.alliancegenome.curation_api.model.entities.slotAnnotations.TransgenicToolSymbolSlotAnnotation;
 import org.alliancegenome.curation_api.response.SearchResponse;
 import org.alliancegenome.indexer.config.IndexerConfig;
 import org.apache.commons.collections4.CollectionUtils;
@@ -36,6 +45,8 @@ import si.mazi.rescu.RestProxyFactory;
 
 @Slf4j
 public class TransgenicAlleleIndexer extends Indexer {
+
+	private static final String SELECTABLE_MARKER_RELATION = "has_selectable_marker";
 
 	private final AlleleDocumentInterface alleleApi = RestProxyFactory.createProxy(AlleleDocumentInterface.class, ConfigHelper.getCurationApiUrl(), RestConfig.config);
 
@@ -77,7 +88,8 @@ public class TransgenicAlleleIndexer extends Indexer {
 	}
 
 	private void addGenesToMap(List<Gene> genes, Map<Gene, Set<GeneTransgenicAlleleSummaryDocument>> geneMap, TransgenicAlleleSummaryDocument transgenicAlleleSummaryDocument) {
-		genes.forEach(gene -> {
+		// components without an ID (transgenic tools, STRs, free text) have no gene page
+		genes.stream().filter(gene -> gene.getPrimaryExternalId() != null).forEach(gene -> {
 			Set<GeneTransgenicAlleleSummaryDocument> geneList = geneMap.computeIfAbsent(gene, k -> new HashSet<>());
 			GeneTransgenicAlleleSummaryDocument document = new GeneTransgenicAlleleSummaryDocument(gene);
 			document.setAlleleDocument(transgenicAlleleSummaryDocument);
@@ -115,25 +127,11 @@ public class TransgenicAlleleIndexer extends Indexer {
 					constructList = new ArrayList<>();
 					document.setTransgenicAlleleConstructs(constructList);
 				}
-				Construct constructObj = da.getConstructList().getFirst();
-
-				TransgenicAlleleConstruct construct = new TransgenicAlleleConstruct();
-				// MGI special handling
-				String primaryExternalId = constructObj.getPrimaryExternalId();
-				if (constructObj.getPlaceholder() != null && constructObj.getPlaceholder() && ObjectUtils.isEmpty(primaryExternalId)) {
-					String modInternalId = constructObj.getModInternalId();
-					if (modInternalId != null) {
-						constructObj.setPrimaryExternalId(modInternalId);
-					}
+				for (Construct construct : CollectionUtils.emptyIfNull(da.getConstructList())) {
+					constructList.add(buildConstruct(construct));
 				}
-				construct.setConstruct(constructObj);
-				construct.setExpressedGenes(getExpressedGenes(constructObj));
-				construct.setRegulatoryGenes(getRegulatoryGenes(constructObj));
-				construct.setTargetedGenes(getTargetedGenes(constructObj));
-				document.setHasDiseaseAnnotations(da.getHasDiseaseAnnotations());
-				document.setHasPhenotypeAnnotations(da.getHasPhenotypeAnnotations());
+				mergeAnnotationFlags(document, da);
 				document.setPhylogeneticSortingIndex(da.getAllele().getTaxon().getSpecies().getPhylogeneticOrder());
-				constructList.add(construct);
 			}
 			display.progressProcess(response.getReturnedRecords());
 		}
@@ -143,48 +141,103 @@ public class TransgenicAlleleIndexer extends Indexer {
 		return new ArrayList<>(values);
 	}
 
-	private Gene getNonBgiComponent(ConstructComponentSlotAnnotation annotation) {
-		Gene nonBgiGene = new Gene();
+	/**
+	 * An allele has annotations when any of its entries says so: curation can send one entry per construct. It leaves
+	 * the flags out for constructs without genes, so a flag that no entry has stays null: not known, rather than false.
+	 */
+	static void mergeAnnotationFlags(TransgenicAlleleSummaryDocument document, TransgenicAlleleDocument entry) {
+		document.setHasDiseaseAnnotations(mergeFlag(document.getHasDiseaseAnnotations(), entry.getHasDiseaseAnnotations()));
+		document.setHasPhenotypeAnnotations(mergeFlag(document.getHasPhenotypeAnnotations(), entry.getHasPhenotypeAnnotations()));
+	}
+
+	private static Boolean mergeFlag(Boolean current, Boolean added) {
+		if (current == null) {
+			return added;
+		}
+		return current || Boolean.TRUE.equals(added);
+	}
+
+	/**
+	 * Groups the components of the construct's cassettes by their relation. The cassettes are then removed from the
+	 * construct, so they are not stored in every document that holds it.
+	 */
+	static TransgenicAlleleConstruct buildConstruct(Construct construct) {
+		// MGI special handling
+		if (Boolean.TRUE.equals(construct.getPlaceholder()) && ObjectUtils.isEmpty(construct.getPrimaryExternalId()) && construct.getModInternalId() != null) {
+			construct.setPrimaryExternalId(construct.getModInternalId());
+		}
+		TransgenicAlleleConstruct transgenicAlleleConstruct = new TransgenicAlleleConstruct();
+		transgenicAlleleConstruct.setConstruct(construct);
+		transgenicAlleleConstruct.setExpressedGenes(getComponents(construct, "expresses"));
+		transgenicAlleleConstruct.setRegulatoryGenes(getComponents(construct, "is_regulated_by"));
+		transgenicAlleleConstruct.setTargetedGenes(getComponents(construct, "targets"));
+		construct.setConstructCassetteAssociations(null);
+		return transgenicAlleleConstruct;
+	}
+
+	/**
+	 * The construct's components with the given relation, each listed once even when several cassettes have it.
+	 * Selectable markers (such as w[+mC]) are left out: they say nothing about what the construct is for, and would
+	 * list many FlyBase insertions on the white gene page only for their marker.
+	 */
+	private static List<Gene> getComponents(Construct construct, String relationName) {
+		Map<String, Gene> components = new LinkedHashMap<>();
+		for (ConstructCassetteAssociation cassetteAssociation : CollectionUtils.emptyIfNull(construct.getConstructCassetteAssociations())) {
+			Cassette cassette = cassetteAssociation.getConstructCassetteAssociationObject();
+			if (cassette == null || hasRelation(cassetteAssociation.getRelation(), SELECTABLE_MARKER_RELATION)) {
+				continue;
+			}
+			for (CassetteGenomicEntityAssociation association : CollectionUtils.emptyIfNull(cassette.getCassetteGenomicEntityAssociations())) {
+				if (hasRelation(association.getRelation(), relationName) && association.getCassetteGenomicEntityAssociationObject() instanceof Gene gene) {
+					addComponent(components, gene, gene.getPrimaryExternalId(), construct);
+				}
+			}
+			for (CassetteTransgenicToolAssociation association : CollectionUtils.emptyIfNull(cassette.getCassetteTransgenicToolAssociations())) {
+				if (hasRelation(association.getRelation(), relationName)) {
+					TransgenicTool tool = association.getCassetteTransgenicToolAssociationObject();
+					TransgenicToolSymbolSlotAnnotation symbol = tool.getTransgenicToolSymbol();
+					Gene component = symbol == null ? new Gene() : getNonGeneComponent(symbol.getDisplayText(), symbol.getFormatText());
+					addComponent(components, component, tool.getPrimaryExternalId(), construct);
+				}
+			}
+			for (CassetteStrAssociation association : CollectionUtils.emptyIfNull(cassette.getCassetteStrAssociations())) {
+				if (hasRelation(association.getRelation(), relationName)) {
+					SequenceTargetingReagent reagent = association.getCassetteStrAssociationObject();
+					addComponent(components, getNonGeneComponent(reagent.getName(), reagent.getName()), reagent.getPrimaryExternalId(), construct);
+				}
+			}
+			for (CassetteComponentSlotAnnotation component : CollectionUtils.emptyIfNull(cassette.getCassetteComponents())) {
+				if (hasRelation(component.getRelation(), relationName)) {
+					addComponent(components, getNonGeneComponent(component.getComponentSymbol(), component.getComponentSymbol()), "(free text)", construct);
+				}
+			}
+		}
+		return new ArrayList<>(components.values());
+	}
+
+	private static boolean hasRelation(VocabularyTerm relation, String relationName) {
+		return relation != null && relationName.equals(relation.getName());
+	}
+
+	/** Stops the indexer on a component without a symbol: leaving it out would finish the run with data missing. */
+	private static void addComponent(Map<String, Gene> components, Gene component, String componentId, Construct construct) {
+		if (component.getGeneSymbol() == null || component.getGeneSymbol().getFormatText() == null) {
+			String constructId = ObjectUtils.firstNonNull(construct.getPrimaryExternalId(), construct.getModInternalId());
+			throw new IllegalStateException("Component " + componentId + " of construct " + constructId + " has no symbol");
+		}
+		String key = component.getPrimaryExternalId() != null ? component.getPrimaryExternalId() : "symbol:" + component.getGeneSymbol().getFormatText();
+		components.putIfAbsent(key, component);
+	}
+
+	/** A component that is not a gene, held as a gene without an ID so that the pages show its symbol without a link. */
+	private static Gene getNonGeneComponent(String displayText, String formatText) {
 		GeneSymbolSlotAnnotation symbol = new GeneSymbolSlotAnnotation();
-		symbol.setDisplayText(annotation.getComponentSymbol());
-		symbol.setFormatText(annotation.getComponentSymbol());
-		nonBgiGene.setGeneSymbol(symbol);
-		return nonBgiGene;
+		symbol.setDisplayText(displayText);
+		symbol.setFormatText(formatText);
+		Gene component = new Gene();
+		component.setGeneSymbol(symbol);
+		return component;
 	}
-
-	private List<Gene> getRegulatoryGenes(Construct construct) {
-		return getGenes(construct, "is_regulated_by");
-	}
-
-	private List<Gene> getTargetedGenes(Construct construct) {
-		return getGenes(construct, "targets");
-	}
-
-	private List<Gene> getGenes(Construct construct, String relationName) {
-		List<Gene> expressedGenes = new ArrayList<>();
-		if (CollectionUtils.isNotEmpty(construct.getConstructGenomicEntityAssociations())) {
-			construct.getConstructGenomicEntityAssociations().forEach(constructGenomicEntityAssociation -> {
-				if (constructGenomicEntityAssociation.getConstructGenomicEntityAssociationObject() instanceof Gene gene) {
-					if (constructGenomicEntityAssociation.getRelation().getName().equals(relationName)) {
-						expressedGenes.add(gene);
-					}
-				}
-			});
-		}
-		if (CollectionUtils.isNotEmpty(construct.getConstructComponents())) {
-			construct.getConstructComponents().forEach(constructComponent -> {
-				if (constructComponent.getRelation().getName().equals(relationName)) {
-					expressedGenes.add(getNonBgiComponent(constructComponent));
-				}
-			});
-		}
-		return expressedGenes;
-	}
-
-	private List<Gene> getExpressedGenes(Construct construct) {
-		return getGenes(construct, "expresses");
-	}
-
 
 	@Override
 	protected void startSingleThread(LinkedBlockingDeque<String> queue) {
