@@ -219,11 +219,11 @@ public class TransgenicAlleleIndexer extends Indexer {
 		return relation != null && relationName.equals(relation.getName());
 	}
 
-	/** Leaves out a component without a symbol, which the pages and the download can't show, and logs it. */
+	/** Stops the indexer on a component without a symbol: leaving it out would finish the run with data missing. */
 	private static void addComponent(Map<String, Gene> components, Gene component, String componentId, Construct construct) {
 		if (component.getGeneSymbol() == null || component.getGeneSymbol().getFormatText() == null) {
-			log.warn("Left out component {} of construct {}: it has no symbol", componentId, construct.getPrimaryExternalId());
-			return;
+			String constructId = ObjectUtils.firstNonNull(construct.getPrimaryExternalId(), construct.getModInternalId());
+			throw new IllegalStateException("Component " + componentId + " of construct " + constructId + " has no symbol");
 		}
 		String key = component.getPrimaryExternalId() != null ? component.getPrimaryExternalId() : "symbol:" + component.getGeneSymbol().getFormatText();
 		components.putIfAbsent(key, component);

@@ -2,6 +2,7 @@ package org.alliancegenome.indexer.indexers;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.util.List;
@@ -80,15 +81,23 @@ public class TransgenicAlleleIndexerTest {
 		assertEquals(List.of("hh", "lacZ"), symbols(result.getExpressedGenes()));
 	}
 
-	@Test
-	public void leavesOutComponentsWithoutASymbol() throws Exception {
-		TransgenicAlleleConstruct result = TransgenicAlleleIndexer.buildConstruct(construct("\"primaryExternalId\": \"FB:FBtp1\"",
-			cassette("has_transcriptional_unit", """
-				"cassetteGenomicEntityAssociations": [{"relation": {"name": "expresses"}, "cassetteGenomicEntityAssociationObject": {"type": "Gene", "primaryExternalId": "FB:FBgn9"}}],
-				"cassetteTransgenicToolAssociations": [%s, {"relation": {"name": "expresses"}, "cassetteTransgenicToolAssociationObject": {"type": "TransgenicTool", "primaryExternalId": "FB:FBto9"}}],
-				"cassetteStrAssociations": [{"relation": {"name": "expresses"}, "cassetteStrAssociationObject": {"type": "SequenceTargetingReagent", "primaryExternalId": "FB:FBsf9"}}]""".formatted(TOOL))));
+	private static void assertStopsOnComponentWithoutSymbol(String componentId, String lists) throws Exception {
+		Construct construct = construct("\"primaryExternalId\": \"FB:FBtp1\"", cassette("has_transcriptional_unit", lists));
 
-		assertEquals(List.of("lacZ"), symbols(result.getExpressedGenes()));
+		IllegalStateException exception = assertThrows(IllegalStateException.class, () -> TransgenicAlleleIndexer.buildConstruct(construct));
+		assertEquals("Component " + componentId + " of construct FB:FBtp1 has no symbol", exception.getMessage());
+	}
+
+	@Test
+	public void stopsOnAComponentWithoutASymbol() throws Exception {
+		assertStopsOnComponentWithoutSymbol("FB:FBgn9", """
+			"cassetteGenomicEntityAssociations": [{"relation": {"name": "expresses"}, "cassetteGenomicEntityAssociationObject": {"type": "Gene", "primaryExternalId": "FB:FBgn9"}}]""");
+		assertStopsOnComponentWithoutSymbol("FB:FBto9", """
+			"cassetteTransgenicToolAssociations": [{"relation": {"name": "expresses"}, "cassetteTransgenicToolAssociationObject": {"type": "TransgenicTool", "primaryExternalId": "FB:FBto9"}}]""");
+		assertStopsOnComponentWithoutSymbol("FB:FBsf9", """
+			"cassetteStrAssociations": [{"relation": {"name": "expresses"}, "cassetteStrAssociationObject": {"type": "SequenceTargetingReagent", "primaryExternalId": "FB:FBsf9"}}]""");
+		assertStopsOnComponentWithoutSymbol("(free text)", """
+			"cassetteComponents": [{"relation": {"name": "expresses"}}]""");
 	}
 
 	@Test
