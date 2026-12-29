@@ -22,7 +22,9 @@ import org.alliancegenome.curation_api.model.entities.Allele;
 import org.alliancegenome.curation_api.model.entities.Cassette;
 import org.alliancegenome.curation_api.model.entities.Construct;
 import org.alliancegenome.curation_api.model.entities.Gene;
+import org.alliancegenome.curation_api.model.entities.SequenceTargetingReagent;
 import org.alliancegenome.curation_api.model.entities.Species;
+import org.alliancegenome.curation_api.model.entities.TransgenicTool;
 import org.alliancegenome.curation_api.model.entities.VocabularyTerm;
 import org.alliancegenome.curation_api.model.entities.associations.CassetteGenomicEntityAssociation;
 import org.alliancegenome.curation_api.model.entities.associations.CassetteStrAssociation;
@@ -140,12 +142,19 @@ public class TransgenicAlleleIndexer extends Indexer {
 	}
 
 	/**
-	 * An allele has annotations when any of its entries says so: curation can send one entry per construct, and leaves
-	 * the flags out for a construct without genes.
+	 * An allele has annotations when any of its entries says so: curation can send one entry per construct. It leaves
+	 * the flags out for constructs without genes, so a flag that no entry has stays null: not known, rather than false.
 	 */
 	static void mergeAnnotationFlags(TransgenicAlleleSummaryDocument document, TransgenicAlleleDocument entry) {
-		document.setHasDiseaseAnnotations(Boolean.TRUE.equals(document.getHasDiseaseAnnotations()) || Boolean.TRUE.equals(entry.getHasDiseaseAnnotations()));
-		document.setHasPhenotypeAnnotations(Boolean.TRUE.equals(document.getHasPhenotypeAnnotations()) || Boolean.TRUE.equals(entry.getHasPhenotypeAnnotations()));
+		document.setHasDiseaseAnnotations(mergeFlag(document.getHasDiseaseAnnotations(), entry.getHasDiseaseAnnotations()));
+		document.setHasPhenotypeAnnotations(mergeFlag(document.getHasPhenotypeAnnotations(), entry.getHasPhenotypeAnnotations()));
+	}
+
+	private static Boolean mergeFlag(Boolean current, Boolean added) {
+		if (current == null) {
+			return added;
+		}
+		return current || Boolean.TRUE.equals(added);
 	}
 
 	/**
@@ -180,24 +189,26 @@ public class TransgenicAlleleIndexer extends Indexer {
 			}
 			for (CassetteGenomicEntityAssociation association : CollectionUtils.emptyIfNull(cassette.getCassetteGenomicEntityAssociations())) {
 				if (hasRelation(association.getRelation(), relationName) && association.getCassetteGenomicEntityAssociationObject() instanceof Gene gene) {
-					addComponent(components, gene);
+					addComponent(components, gene, gene.getPrimaryExternalId(), construct);
 				}
 			}
 			for (CassetteTransgenicToolAssociation association : CollectionUtils.emptyIfNull(cassette.getCassetteTransgenicToolAssociations())) {
 				if (hasRelation(association.getRelation(), relationName)) {
-					TransgenicToolSymbolSlotAnnotation symbol = association.getCassetteTransgenicToolAssociationObject().getTransgenicToolSymbol();
-					addComponent(components, getNonGeneComponent(symbol.getDisplayText(), symbol.getFormatText()));
+					TransgenicTool tool = association.getCassetteTransgenicToolAssociationObject();
+					TransgenicToolSymbolSlotAnnotation symbol = tool.getTransgenicToolSymbol();
+					Gene component = symbol == null ? new Gene() : getNonGeneComponent(symbol.getDisplayText(), symbol.getFormatText());
+					addComponent(components, component, tool.getPrimaryExternalId(), construct);
 				}
 			}
 			for (CassetteStrAssociation association : CollectionUtils.emptyIfNull(cassette.getCassetteStrAssociations())) {
 				if (hasRelation(association.getRelation(), relationName)) {
-					String name = association.getCassetteStrAssociationObject().getName();
-					addComponent(components, getNonGeneComponent(name, name));
+					SequenceTargetingReagent reagent = association.getCassetteStrAssociationObject();
+					addComponent(components, getNonGeneComponent(reagent.getName(), reagent.getName()), reagent.getPrimaryExternalId(), construct);
 				}
 			}
 			for (CassetteComponentSlotAnnotation component : CollectionUtils.emptyIfNull(cassette.getCassetteComponents())) {
 				if (hasRelation(component.getRelation(), relationName)) {
-					addComponent(components, getNonGeneComponent(component.getComponentSymbol(), component.getComponentSymbol()));
+					addComponent(components, getNonGeneComponent(component.getComponentSymbol(), component.getComponentSymbol()), "(free text)", construct);
 				}
 			}
 		}
@@ -208,7 +219,12 @@ public class TransgenicAlleleIndexer extends Indexer {
 		return relation != null && relationName.equals(relation.getName());
 	}
 
-	private static void addComponent(Map<String, Gene> components, Gene component) {
+	/** Leaves out a component without a symbol, which the pages and the download can't show, and logs it. */
+	private static void addComponent(Map<String, Gene> components, Gene component, String componentId, Construct construct) {
+		if (component.getGeneSymbol() == null || component.getGeneSymbol().getFormatText() == null) {
+			log.warn("Left out component {} of construct {}: it has no symbol", componentId, construct.getPrimaryExternalId());
+			return;
+		}
 		String key = component.getPrimaryExternalId() != null ? component.getPrimaryExternalId() : "symbol:" + component.getGeneSymbol().getFormatText();
 		components.putIfAbsent(key, component);
 	}

@@ -212,8 +212,8 @@ public class AlleleToTdfTranslator {
 			row.setRegulatoryRegionID(regGeneID);
 			row.setRegulatoryRegion(regGene);
 		}
-		row.setHasPhenotype(transgenicAlleleSummaryDocument.getHasPhenotypeAnnotations().toString());
-		row.setHasDisease(transgenicAlleleSummaryDocument.getHasDiseaseAnnotations().toString());
+		row.setHasPhenotype(Objects.toString(transgenicAlleleSummaryDocument.getHasPhenotypeAnnotations(), ""));
+		row.setHasDisease(Objects.toString(transgenicAlleleSummaryDocument.getHasDiseaseAnnotations(), ""));
 
 		return row;
 	}

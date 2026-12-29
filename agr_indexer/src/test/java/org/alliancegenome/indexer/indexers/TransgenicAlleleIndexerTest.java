@@ -81,6 +81,17 @@ public class TransgenicAlleleIndexerTest {
 	}
 
 	@Test
+	public void leavesOutComponentsWithoutASymbol() throws Exception {
+		TransgenicAlleleConstruct result = TransgenicAlleleIndexer.buildConstruct(construct("\"primaryExternalId\": \"FB:FBtp1\"",
+			cassette("has_transcriptional_unit", """
+				"cassetteGenomicEntityAssociations": [{"relation": {"name": "expresses"}, "cassetteGenomicEntityAssociationObject": {"type": "Gene", "primaryExternalId": "FB:FBgn9"}}],
+				"cassetteTransgenicToolAssociations": [%s, {"relation": {"name": "expresses"}, "cassetteTransgenicToolAssociationObject": {"type": "TransgenicTool", "primaryExternalId": "FB:FBto9"}}],
+				"cassetteStrAssociations": [{"relation": {"name": "expresses"}, "cassetteStrAssociationObject": {"type": "SequenceTargetingReagent", "primaryExternalId": "FB:FBsf9"}}]""".formatted(TOOL))));
+
+		assertEquals(List.of("lacZ"), symbols(result.getExpressedGenes()));
+	}
+
+	@Test
 	public void placeholderConstructWithoutCassettesUsesItsModInternalId() throws Exception {
 		TransgenicAlleleConstruct result = TransgenicAlleleIndexer.buildConstruct(construct("\"modInternalId\": \"MGI:3772691_con\", \"placeholder\": true"));
 
@@ -110,11 +121,12 @@ public class TransgenicAlleleIndexerTest {
 	}
 
 	@Test
-	public void missingAnnotationFlagsBecomeFalse() {
+	public void annotationFlagsNoEntryHasStayNull() {
 		TransgenicAlleleSummaryDocument document = new TransgenicAlleleSummaryDocument();
 		TransgenicAlleleIndexer.mergeAnnotationFlags(document, entry(null, null));
+		TransgenicAlleleIndexer.mergeAnnotationFlags(document, entry(null, null));
 
-		assertEquals(false, document.getHasDiseaseAnnotations());
-		assertEquals(false, document.getHasPhenotypeAnnotations());
+		assertNull(document.getHasDiseaseAnnotations());
+		assertNull(document.getHasPhenotypeAnnotations());
 	}
 }
