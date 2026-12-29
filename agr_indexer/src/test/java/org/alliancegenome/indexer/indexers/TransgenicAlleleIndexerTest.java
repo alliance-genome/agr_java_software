@@ -8,6 +8,7 @@ import java.util.List;
 
 import org.alliancegenome.core.config.RestConfig;
 import org.alliancegenome.core.document.TransgenicAlleleConstruct;
+import org.alliancegenome.core.document.TransgenicAlleleSummaryDocument;
 import org.alliancegenome.curation_api.model.document.es.TransgenicAlleleDocument;
 import org.alliancegenome.curation_api.model.entities.Construct;
 import org.alliancegenome.curation_api.model.entities.Gene;
@@ -85,5 +86,35 @@ public class TransgenicAlleleIndexerTest {
 
 		assertEquals("MGI:3772691_con", result.getConstruct().getPrimaryExternalId());
 		assertTrue(result.getExpressedGenes().isEmpty());
+	}
+
+	private static TransgenicAlleleDocument entry(Boolean hasDisease, Boolean hasPhenotype) {
+		TransgenicAlleleDocument entry = new TransgenicAlleleDocument();
+		entry.setHasDiseaseAnnotations(hasDisease);
+		entry.setHasPhenotypeAnnotations(hasPhenotype);
+		return entry;
+	}
+
+	@Test
+	public void keepsAnnotationFlagsWhenALaterConstructHasNone() {
+		TransgenicAlleleSummaryDocument document = new TransgenicAlleleSummaryDocument();
+		TransgenicAlleleIndexer.mergeAnnotationFlags(document, entry(true, false));
+		TransgenicAlleleIndexer.mergeAnnotationFlags(document, entry(null, null));
+
+		assertEquals(true, document.getHasDiseaseAnnotations());
+		assertEquals(false, document.getHasPhenotypeAnnotations());
+
+		TransgenicAlleleIndexer.mergeAnnotationFlags(document, entry(false, true));
+		assertEquals(true, document.getHasDiseaseAnnotations());
+		assertEquals(true, document.getHasPhenotypeAnnotations());
+	}
+
+	@Test
+	public void missingAnnotationFlagsBecomeFalse() {
+		TransgenicAlleleSummaryDocument document = new TransgenicAlleleSummaryDocument();
+		TransgenicAlleleIndexer.mergeAnnotationFlags(document, entry(null, null));
+
+		assertEquals(false, document.getHasDiseaseAnnotations());
+		assertEquals(false, document.getHasPhenotypeAnnotations());
 	}
 }

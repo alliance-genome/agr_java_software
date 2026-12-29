@@ -128,8 +128,7 @@ public class TransgenicAlleleIndexer extends Indexer {
 				for (Construct construct : CollectionUtils.emptyIfNull(da.getConstructList())) {
 					constructList.add(buildConstruct(construct));
 				}
-				document.setHasDiseaseAnnotations(da.getHasDiseaseAnnotations());
-				document.setHasPhenotypeAnnotations(da.getHasPhenotypeAnnotations());
+				mergeAnnotationFlags(document, da);
 				document.setPhylogeneticSortingIndex(da.getAllele().getTaxon().getSpecies().getPhylogeneticOrder());
 			}
 			display.progressProcess(response.getReturnedRecords());
@@ -138,6 +137,15 @@ public class TransgenicAlleleIndexer extends Indexer {
 		Collection<TransgenicAlleleSummaryDocument> values = documentMap.values();
 		indexDocuments(indexerConfig.getDefaultIndexName(), new ArrayList<>(new HashSet<>(values)));
 		return new ArrayList<>(values);
+	}
+
+	/**
+	 * An allele has annotations when any of its entries says so: curation can send one entry per construct, and leaves
+	 * the flags out for a construct without genes.
+	 */
+	static void mergeAnnotationFlags(TransgenicAlleleSummaryDocument document, TransgenicAlleleDocument entry) {
+		document.setHasDiseaseAnnotations(Boolean.TRUE.equals(document.getHasDiseaseAnnotations()) || Boolean.TRUE.equals(entry.getHasDiseaseAnnotations()));
+		document.setHasPhenotypeAnnotations(Boolean.TRUE.equals(document.getHasPhenotypeAnnotations()) || Boolean.TRUE.equals(entry.getHasPhenotypeAnnotations()));
 	}
 
 	/**
