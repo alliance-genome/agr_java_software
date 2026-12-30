@@ -143,7 +143,7 @@ public class ExpressionRibbonESService extends ESService {
 	private RibbonEntity getExpressionRibbonSummary(String geneID) {
 
 		Pagination pagination = new Pagination(1, 250000, null, null);
-		JsonResultResponse<GeneExpressionDocument> expressionAnnotations = expressionService.getExpressionAnnotations(List.of(geneID), null, null, pagination);
+		JsonResultResponse<GeneExpressionDocument> expressionAnnotations = expressionService.getRibbonAnnotations(geneID, pagination);
 
 		String dataProvider;
 		RibbonEntity entity = new RibbonEntity();
